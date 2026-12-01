@@ -662,7 +662,7 @@ function installTip(){ if(installed()) return "";
 function tourCards(p){ const name=esc((p&&p.person)||"there"); const link=fromLink(p);
   const c1 = link ? `<h1>Welcome, ${name}.</h1><p>Sam set up this plan with you, so the hard part is done.</p>`
     : `<h1>Welcome to ADAPT, ${name}.</h1><p>Pain or injury is interfering with doing what you love. This app helps you use what you love to make it love you back. The goal is to be better than before, not just cycle back to where you were.</p><p><b>Respect but don’t fear pain. Find victories obscured by losses. ADAPT beyond limits.</b></p>`;
-  const c2 = `<h1>Here’s the path</h1><img class="fig" src="img/journey.jpg" alt="The resilience journey, steps 1 through 5." width="1000" height="794"><p>First, a short safety screening. Then five steps:</p><ul>
+  const c2 = `<h1>Here’s the path</h1><img class="fig" src="img/hip/journey.jpg" alt="The resilience journey, steps 1 through 5." width="1000" height="794"><p>First, a short safety screening. Then five steps:</p><ul>
     <li><b>Assess:</b> name the skill that’s limited, and how much</li>
     <li><b>Discover:</b> find a simple test you’ll repeat once a week</li>
     <li><b>Approach:</b> find three gentle daily movements</li>
@@ -998,7 +998,7 @@ const PARTS = {
     {t:p=>hasWorkout(p)==="no"?"Pick it":"Modify it", paths:["program.ov"], body:p=>subPart(2,hasWorkout(p)==="no"?"Pick it and make it fit":"Modify it until it fits",["program.ov"],`<p class="small">${hasWorkout(p)==="no"?"Pick a strength exercise that works the same area in the same direction as the problem, then adjust it":`Change ${p.program.replaces.trim()?`your ${esc(p.program.replaces.trim().toLowerCase())}`:"that exercise"}`} until it fits the pain guidelines: pain rises no more than 2 points during, and settles back down shortly after.</p>
       <ul class="tight small"><li><b>Keep it working in and out of the problem:</b> if pushing overhead hurts, it stays a push overhead</li><li><b>Ways to modify:</b> change the angle, shorten the range, add support, or use less weight</li>${hasWorkout(p)==="no"?`<li><b>It should feel like real strength work,</b> harder than your couplet</li>`:`<li><b>It should feel like part of your regular workout,</b> harder than your couplet and close to the exercise it replaces</li>`}</ul>
       ${exBox(p,"ov")}
-      ${hasWorkout(p)==="no"?"":`<img class="fig" src="img/ex-replace.jpg" alt="Example: a bridge walkover in the usual workout, replaced with a wall chest reach." width="1600" height="900">`}
+      ${hasWorkout(p)==="no"?"":`<img class="fig" src="img/hip/ex-replace.jpg" alt="Example: a diagonal squat in the usual workout, replaced with a sandbag squat." width="1600" height="900">`}
       ${field("My Overload Exercise","program.ov","",{area:true})}
       <label class="row small"><input type="checkbox" data-act="skip" ${p.program.skip?"checked":""}> Nothing fits yet; skip it for now and keep exploring</label>`),
       sum:p=>[["Overload Exercise",p.program.skip&&!p.program.ov.trim()?"Skipped for now":p.program.ov]]},
@@ -1006,7 +1006,7 @@ const PARTS = {
       <ul class="tight small"><li><b>Dose:</b> 6-9 reps per set, 6-9 sets per week, spread over 2-3 sessions. Build from 6, 6, 6 toward 9, 9, 9</li>
       <li><b>Range:</b> start where it doesn’t aggravate your pain, then go a little deeper over time until you reach your full range</li>
       <li><b>Load:</b> start lighter, then add weight; for bodyweight exercises, go from two limbs to one, steeper angles, or longer levers</li></ul>
-      <img class="fig" src="img/ex-load.jpg" alt="Lower load to higher load in a similar range." width="1600" height="754">
+      <img class="fig" src="img/hip/ex-load.jpg" alt="Lower load to higher load in a similar range." width="1600" height="754">
       ${more("The DRL method (Dose, Range, Load)",`<p>These are the same variables you use for all your conditioning exercises. Also, though, make sure to keep following the “Respect But Don’t Fear Your Pain” guidelines:</p>${PAIN_GUIDE}${PAIN_EX}`)}</div>`}
   ]
 };
@@ -1050,7 +1050,7 @@ V.step4 = () => pagedStep("step4");
 
 V.step5 = () => { const p=P(); return `<div class="stack">
   <div class="card flat"><span class="eyebrow">Step 5</span><h1>Track Progress</h1></div>
-  <img class="fig" src="img/step5.jpg" alt="Track progress." width="1600" height="1189">
+  <img class="fig" src="img/hip/step5.jpg" alt="Track progress." width="1600" height="1189">
   <div class="card"><p>How can you guarantee you’ll see progress, make necessary course corrections, and reach your destination? By checking your map to see if you’re moving in the right direction. That means tracking results in your workout and with your weekly retest.</p>
   <ul class="tight small"><li><b>Overload Exercise:</b> track as part of your conditioning routine, with Dose, Range, Load, and NRSoP</li>
   <li><b>Pain-Free Motion and Contraction Couplet:</b> track daily as done ✅ or not done ❌. You don’t need to apply progressive overload; increase intuitively if it feels good. ${esc(MSG_DAILY_TARGET)}</li>
@@ -1388,7 +1388,7 @@ function planOnly(p){ const c=JSON.parse(JSON.stringify(p)); c.logs={daily:{},te
 /* ---------- Learn ---------- */
 const learnRaw = () => `<div class="stack">
   <div class="card flat"><span class="eyebrow">Learn</span><h1>The ideas behind ADAPT</h1></div>
-  <img class="fig" src="img/five-movements.jpg" alt="The 5 Resilience Movements: Painful Skill, Testing Movement, Pain-Free Motion, Contraction Couplet, Overload Exercise." width="1600" height="622">
+  <img class="fig" src="img/hip/five-movements.jpg" alt="The 5 Resilience Movements: Painful Skill, Testing Movement, Pain-Free Motion, Contraction Couplet, Overload Exercise." width="1600" height="622">
   <details><summary>Prerequisite knowledge</summary><div class="body">
   <p><b>Injury:</b> the tissue damage resulting from tissue overload. Lives in the tissue.</p>
   <p><b>Pain:</b> the negative physical experience frequently associated with injury. Lives in the brain.</p>
@@ -1418,12 +1418,12 @@ const learnRaw = () => `<div class="stack">
   <p>When all the usual paths don’t work or have significant downsides, it’s time to forge a new path that avoids those problems and actually gets you where you want to go. It’s finally time to say hello to the ADAPT Method.</p>
   <p>The ADAPT Method consists of 5 separate steps in which you will discover your <b>5 Resilience Movements</b>. This individualized approach makes the method hyper-specific to your body and your goals, and it is how you will break new ground, instead of getting stuck in recurring injury loops. The first two steps deal with your current discomfort: we don’t ignore, or avoid or try to ‘fix’ the pain; we use it as a guiding light. From step three onwards you will discover what you can already do and use that to move you in the right direction (pun intended).</p>
   <p>You can determine all 5 resilience movements within an hour. In principle, you can even complete all 5 steps by yourself, but many people will feel relief and support through working with a professional. The purpose of the professional is to monitor your progress and suggest alternative routes in an instant, where you otherwise might have driven in circles before finding a better resilience movement to get you past the finish line.</p>
-  <img class="fig" src="img/journey.jpg" alt="The resilience journey in a nutshell, steps 1 through 5." width="1000" height="794"></div></details>
+  <img class="fig" src="img/hip/journey.jpg" alt="The resilience journey in a nutshell, steps 1 through 5." width="1000" height="794"></div></details>
   <details><summary>The 5 Resilience Movements and the pain-intensity continuum</summary><div class="body">
   <p>The 5 resilience movements each have a universal and a personal dimension. <b>The universal dimension:</b> Painful Skill, Testing Movement, Pain-Free Motion, Contraction Couplet, and Overload Exercise. <b>The personal dimension:</b> the specific movements that go into each category are 100% customized to fit you and your unique situation. There aren’t “shoulder” exercises, “back” exercises, etc.; there are only “your” exercises.</p>
   <p class="fine">If the label of “pain” isn’t connecting with you, we’ve all got a weak link that’s holding us back from a skill we want; just swap that language in your mind whenever it comes up.</p>
   <p>In order for our method to reliably work for people with elbow tendonitis, chronic back pain, and a strained knee ligament, we need to cover the entire range of pain-intensity. No matter where you are or how functionally limited you are currently, we can gradually progress you through the low-intensity to high-intensity continuum, along the way utilizing pain as the useful warning light it is supposed to be.</p>
-  <img class="fig" src="img/continuum.jpg" alt="The pain-intensity continuum of the five Resilience Movements, from Pain-Free Motion to the Painful Skill." width="1600" height="1098">
+  <img class="fig" src="img/hip/continuum.jpg" alt="The pain-intensity continuum of the five Resilience Movements, from Pain-Free Motion to the Painful Skill." width="1600" height="1098">
   <p>On the left, we have a low intensity, Pain-Free Motion, often assisted by a prop like a band, a wall, or your hand to allow pain-free exploration. On the right is your painful skill. The goal: color the entire band green, which means you have reached high intensity, pain-free movement!</p>
   <img class="fig" src="img/before-after.jpg" alt="Before ADAPT the band runs from no pain to high pain; after ADAPT it is green all the way." width="1600" height="678"></div></details>
   <details><summary>Resilience is a journey</summary><div class="body">
