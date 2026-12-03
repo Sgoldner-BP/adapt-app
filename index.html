@@ -437,7 +437,7 @@ function screenMessages(p){
 const MSG_SECOND_STEP = "In the meantime, use your judgement as to what training you can still continue that does not provoke your symptoms."; // Sam, October 23, 2026
 // Progress checks on the weekly Testing Movement (Sam, October 23, 2026). "Unclear" counts as "Same".
 const MSG_TWO_WEEK = "Your last two weekly tests didn’t show progress. Time to change one thing: your Pain-Free Motion, Contraction Couplet, or Overload Exercise. Keep the Testing Movement the same so you can see whether the change helps.";  // Sam approved, October 23, 2026
-const MSG_TWO_REGRESSED = "Your last two tests went backward. Re-check the screening to make sure nothing new needs attention.";  // Sam approved, October 23, 2026
+const MSG_TWO_REGRESSED = "Your last two tests went backward. Re-check the Red Flag Screen to make sure nothing new needs attention.";  // Sam approved, October 23, 2026
 // Item 18 decisions (Sam, October 25, 2026)
 const MSG_PAUSE = "Pause your ADAPT movements until you’ve been checked.";
 const MSG_HARDER = "Make your Testing Movement one notch harder (ex., more reps, range, load, etc.) and use that as your new starting point.";
@@ -541,7 +541,7 @@ function psfs10Msg(p){ if(p.handoff) return ""; const ls=p.logs.skill.filter(r=>
   return `<div class="msg good"><p class="small">10/10: ${what} holding this skill back anymore.</p><p class="small"><b>Ready to wrap up ADAPT and take it back into your regular training?</b></p><div class="row"><button class="btn small" data-act="handoff-yes">Yes, wrap it up</button><button class="btn small plain" data-act="handoff-no">Not yet</button></div></div>`; }
 function checkTrackFlag(p){ const c=progressCheck(p); if(!c.stalled) return; p.notified=p.notified||{}; if(p.notified.track!==c.key){ p.notified.track=c.key; queueFlag(p,"Track"); save(true); } }
 function progressMsgs(p){ const c=progressCheck(p); let h="";
-  if(c.regressed) h+=`<div class="msg alert"><p class="small">${esc(MSG_TWO_REGRESSED)}</p><button class="btn small plain" data-act="go" data-v="screen">Re-check the screening</button></div>`;
+  if(c.regressed) h+=`<div class="msg alert"><p class="small">${esc(MSG_TWO_REGRESSED)}</p><button class="btn small plain" data-act="go" data-v="screen">Re-check the Red Flag Screen</button></div>`;
   if(c.refer) h+= p.support==="sam" ? `<div class="msg warn"><b>Flagged for Sam</b><p class="small">${esc(notifies(p)?MSG_NOTIFIED:MSG_TAG_SAM)}</p><p class="small">${esc(MSG_SECOND_STEP)}</p></div><button class="btn small" data-act="go" data-v="checkin">Send my answers to Sam</button>`
     : `<div class="msg warn"><b>Follow up</b><p class="small">${upgradeMsg("tracking")}</p><p class="small">${esc(MSG_SECOND_STEP)}</p></div>`;
   else if(c.stalled) h+=`<div class="msg warn"><p class="small">${esc(stallMsg(p,c))}</p>${changePick(p,c)}${notifies(p)?`<p class="small">${esc(MSG_NOTIFIED)}</p>`:""}</div>`;
@@ -613,17 +613,17 @@ window.addEventListener("online", ()=>flushCheckins());
 // Setup funnel (Sam, October 29, 2026, option B): one anonymous row when setup begins and the first time each
 // setup step is filled in, so drop-off before tracking shows. Only plans begun after this change carry p.funnel.
 function beginFunnel(np){ np.funnel={}; logEvent(np,"Setup began"); }
-const FUNNEL=[["screen","Screening done"],["step1","Assess done"],["step2","Discover done"],["step3","Approach done"],["step4","Program done"]];
+const FUNNEL=[["screen","Red Flag Screen done"],["step1","Assess done"],["step2","Discover done"],["step3","Approach done"],["step4","Program done"]];
 function funnelCheck(p){ if(!p||!p.funnel||p.origin==="coach") return;
   FUNNEL.forEach(([k,label])=>{ const s=STEPS.find(x=>x.k===k); if(!p.funnel[k] && s && s.done(p)){ p.funnel[k]=today(); logEvent(p,label); } }); }
 function queueWin(p){ (store.outbox=store.outbox||[]).push({client:planCode(p)||"(no name)", step:"11/10 win", at:new Date().toISOString()}); save(true); flushFlags(); }
-function checkScreenFlag(p){ if(!p||!screenResult(p).answered) return; const sig=screenSig(p); p.notified=p.notified||{}; if(sig && sig!==p.notified.screen) queueFlag(p,"Pre-ADAPT Screening"); p.notified.screen=sig; save(true); }
+function checkScreenFlag(p){ if(!p||!screenResult(p).answered) return; const sig=screenSig(p); p.notified=p.notified||{}; if(sig && sig!==p.notified.screen) queueFlag(p,"Pre-ADAPT Red Flag Screen"); p.notified.screen=sig; save(true); }
 document.addEventListener("visibilitychange", ()=>{ if(document.visibilityState==="hidden" && view==="screen") checkScreenFlag(P()); });
 function screenSig(p){ const r=screenResult(p); return r.any ? [...r.yesRF.map(n=>"rf"+n),...r.yesHH.map(n=>"hh"+n)].sort().join(",") : ""; }
 
 /* ---------- Step completion ---------- */
 const STEPS = [
-  {k:"screen", n:"0", t:"Pre-ADAPT Screening", done:p=>p.screen.done},
+  {k:"screen", n:"0", t:"Pre-ADAPT Red Flag Screen", done:p=>p.screen.done},
   {k:"step1", n:"1", t:"Assess", done:p=>!!p.assess.skill.trim()},
   {k:"step2", n:"2", t:"Discover", done:p=>!!p.determine.move.trim()||!!p.determine.none},
   {k:"step3", n:"3", t:"Approach", done:p=>!!(p.approach.pfm.trim()||ccText(p))},
@@ -680,7 +680,7 @@ function tourCards(p){ const name=esc((p&&p.person)||"there"); const link=fromLi
   return link ? [c1,c2,c3,c4] : [c1,c2,c3,c4,c5]; }
 V.tour = () => { const p=P(); const cards=tourCards(p); const n=cards.length; const i=Math.min(tourStep,n-1); const last=i===n-1;
   const toPlan = fromLink(p) || p.screen.done; const dest = toPlan ? "home" : "screen";
-  const finish = `<button class="btn" data-act="tour-done" data-v="${dest}">${toPlan?"Go to my plan":"Start the screening"}</button>`;
+  const finish = `<button class="btn" data-act="tour-done" data-v="${dest}">${toPlan?"Go to my plan":"Start the Red Flag Screen"}</button>`;
   return `<div class="stack tour"><div class="card">${cards[i]}</div>
   <div class="tour-dots" aria-label="Card ${i+1} of ${n}">${cards.map((_,k)=>`<span class="${k===i?"on":""}"></span>`).join("")}</div>
   <div class="row">${i>0?`<button class="btn plain" data-act="tour-step" data-v="${i-1}">Back</button>`:""}${last?finish:`<button class="btn" data-act="tour-step" data-v="${i+1}">Next</button>`}</div>
@@ -784,7 +784,7 @@ V.screen = () => {
     return `<div class="none-apply"><button type="button" class="btn plain" data-act="none-apply" data-g="${g}">${anyYes?"Mark the rest No":"None of these apply to me"}</button><p class="fine">${anyYes?`Sets the ${blanks} unanswered question${blanks===1?"":"s"} to No. Your Yes answers stay.`:"Sets every question above to No. You can still change any of them."}</p></div>`; };
   const r=screenResult(p);
   return `<div class="stack">
-  <div class="card flat"><span class="eyebrow">Before you start · Part ${part===1?2:1} of 2</span><h1>Pre-ADAPT Screening</h1></div>
+  <div class="card flat"><span class="eyebrow">Before you start · Part ${part===1?2:1} of 2</span><h1>Pre-ADAPT Red Flag Screen</h1></div>
   ${siteScreenNote(p)}
   ${part===1?"":`<div class="card"><p>Before starting the ADAPT journey, we need to rule out more serious underlying conditions. If you select ‘yes’ for any of the red flags below, the pain and movement related symptoms you are experiencing may be secondary to something more nefarious. Or, they may be due to a more significant structural issue that requires invasive intervention.</p>
   <p>In these cases, we advise you to seek out a professional healthcare provider in-person, if you haven’t already, or you can get personalized guidance from our ADAPT team. Regardless, the ADAPT method, or at least the lessons and perspectives it is built upon, can still be powerful tools to help you on your journey, no matter what you are dealing with.</p></div>`}
@@ -1062,7 +1062,7 @@ V.step5 = () => { const p=P(); return `<div class="stack">
   <div class="row"><button class="btn plain" data-act="go" data-v="step4">Back</button></div></div>`; };
 
 function missingSteps(p){ const m=[];
-  if(!p.screen.done) m.push(["screen","Pre-ADAPT Screening"]);
+  if(!p.screen.done) m.push(["screen","Pre-ADAPT Red Flag Screen"]);
   if(!p.assess.skill.trim()) m.push(["step1",skillLabel(p),partOf("step1","assess.skill")]);
   if(!p.determine.move.trim()&&!p.determine.none) m.push(["step2","Testing Movement",partOf("step2","determine.move")]);
   if(!p.approach.pfm.trim()) m.push(["step3","Pain-Free Motion",partOf("step3","approach.pfm")]);
@@ -1181,7 +1181,7 @@ function dashboard(p){
     ${logForm==="skill"?skillForm(p):`<button class="btn plain" data-act="logform" data-v="skill">I tried my skill</button>`}
   </div>
   ${nextReadCard()}
-  <div class="card"><h2>Something changed?</h2><p class="small">If your symptoms got worse or something new showed up, run the screening again.</p><button class="btn plain" data-act="go" data-v="screen">Re-check the screening</button></div>
+  <div class="card"><h2>Something changed?</h2><p class="small">If your symptoms got worse or something new showed up, retake the Red Flag Screen.</p><button class="btn plain" data-act="go" data-v="screen">Re-check the Red Flag Screen</button></div>
   <button class="btn" data-act="go" data-v="checkin">${p.support==="sam"?"Send a check-in to Sam":"Share my progress"}</button>
   </div>`;
 }
@@ -1192,7 +1192,7 @@ function reentryCard(p){ const r=(p.reentries||[]).slice(-1)[0]; if(!r) return "
   const row=(done,label,btn)=>`<div class="row spread"><span class="small">${done?"&#10003; ":""}${label}</span>${done?"":btn}</div>`;
   return `<div class="card"><span class="eyebrow">Welcome back</span><h2>Let’s see where you are</h2>
     <p class="small">It happens. You’ve done this once, so you know the way back.</p>
-    ${row(s1,"1. Re-check the screening",`<button class="btn small" data-act="go" data-v="screen">Start</button>`)}
+    ${row(s1,"1. Re-check the Red Flag Screen",`<button class="btn small" data-act="go" data-v="screen">Start</button>`)}
     ${row(s2,"2. Log your Testing Movement",`<button class="btn small plain" data-act="logform" data-v="test">Log it</button>`)}
     ${row(s3,`3. Check your ${esc(p.assess.skill||skillLabel(p))}`,`<button class="btn small plain" data-act="logform" data-v="skill">Log it</button>`)}
     <p class="small">Your plan is back on with a fresh starting point. If it’s a different area or skill this time, start a new plan instead.</p>
@@ -1323,7 +1323,7 @@ function summaryText(p){
   `Overload: ${p.program.skip?"skipped for now":(p.program.ov||"-")} | sessions in last 7 days: ${p.logs.overload.filter(o=>daysBetween(o.date,t)<7).length}${trendCount(p.logs.overload,14)?` | last 14 days: ${trendCount(p.logs.overload,14)}`:""}`];
   const lo=p.logs.overload[p.logs.overload.length-1]; if(lo) lines.push(`  Last session (${fmtDate(lo.date)}): ${[lo.sets,lo.range,lo.load].filter(Boolean).join(", ")||"-"}${lo.rest!=null?` | at rest ${lo.rest}/10`:""}${lo.nrsop!=null?` | pain during ${lo.nrsop}/10`:""}${lo.notes?` | ${lo.notes}`:""}`);
   const ls=p.logs.skill[p.logs.skill.length-1]; if(ls) lines.push(`Skill retest (${fmtDate(ls.date)}): PSFS ${ls.psfs??"-"}/10${ls.trend?` | ${TRENDS.find(x=>x[0]===ls.trend)[1]}`:""}${ls.notes?` | ${ls.notes}`:""}`);
-  const r=screenResult(p); if(r.any) lines.push(`Screening flags (${fmtDate(p.screen.date)}): ${[...r.yesRF.map(n=>"red flag "+n+" ("+RED_FLAGS[n-1]+")"),...r.yesHH.map(n=>"health "+n+" ("+HEALTH_SHORT[n-1]+")")].join("; ")}`);
+  const r=screenResult(p); if(r.any) lines.push(`Red Flag Screen flags (${fmtDate(p.screen.date)}): ${[...r.yesRF.map(n=>"red flag "+n+" ("+RED_FLAGS[n-1]+")"),...r.yesHH.map(n=>"health "+n+" ("+HEALTH_SHORT[n-1]+")")].join("; ")}`);
   { const c=progressCheck(p); const ch=c.stalled?changedSince(p,c.epStart).map(x=>MOVES.find(m=>m[0]===x.k)[1]):[];
     if(c.refer) lines.push(`Two-week check: no progress for ${c.checks*2} weekly tests in a row, after 3 exercise changes (follow-up shown)`);
     else if(c.stalled) lines.push(`Two-week check: no progress for ${c.checks*2} weekly tests in a row; suggested now: ${({missing:"find the missing movement",target:"consistency target",change:"exercise change #"+c.rung}[c.step.type])}`);
@@ -1472,7 +1472,7 @@ V.import = () => { const d=importData; return `<div class="stack"><div class="ca
 
 V.coach = () => { const d=coachData; const c=consistency(d,14); const r=screenResult(d);
   return `<div class="stack"><div class="card flat"><span class="eyebrow">Coach view, read only</span><h1>${esc(planCode(d)||"Client")}: ${esc(d.assess.skill||"")}</h1><p class="muted">Sent ${esc(fmtDate(d._sent||today()))}</p>${(()=>{ const i=d.support==="sam"&&(d.supportStart||d.trackStart)?{s:d.supportStart||d.trackStart}:null; if(!i) return ""; const days=daysBetween(i.s,d._sent||today()), wks=supportDays(d)/7, wk=Math.min(wks,Math.floor(days/7)+1); return `<p class="small"><b>${TIERS[tierOf(d)].name}:</b> week ${wk} of ${wks}, through ${esc(fmtDate(addDays(i.s,supportDays(d)-1)))}${tierOf(d)==="guided"&&days>=70?" · renewal coming up":""}</p>`; })()}</div>
-  ${r.any?`<div class="msg ${r.emergency.length?"alert":"warn"}"><b>Screening flags</b><p class="small">${[...r.yesRF.map(n=>"Red flag "+n+": "+RED_FLAGS[n-1]),...r.yesHH.map(n=>"Health "+n+": "+HEALTH[n-1])].map(esc).join("<br>")}</p></div>`:""}
+  ${r.any?`<div class="msg ${r.emergency.length?"alert":"warn"}"><b>Red Flag Screen flags</b><p class="small">${[...r.yesRF.map(n=>"Red flag "+n+": "+RED_FLAGS[n-1]),...r.yesHH.map(n=>"Health "+n+": "+HEALTH[n-1])].map(esc).join("<br>")}</p></div>`:""}
   ${d.note?`<div class="card"><h2>Their note</h2><p>${esc(d.note)}</p></div>`:""}
   <div class="card"><h2>Consistency</h2><p>Pain-Free Motion: <b>${c.pfm}/14</b> days &middot; Contraction Couplet: <b>${c.cc}/14</b> days</p>
    <div class="week">${[...Array(14)].map((_,i)=>addDays(today(),i-13)).map(dd=>{const x=d.logs.daily[dd]||{};return `<div class="d"><span>${new Date(dd+"T12:00:00").getDate()}</span><span class="dot ${x.pfm?"on":""}"></span><span class="dot ${x.cc?"on":""}"></span></div>`;}).join("")}</div></div>
@@ -1737,7 +1737,7 @@ function startFromSite(d){ clearHash();
   store.plans[np.id]=np; store.activeId=np.id; save(true); go("screen",false,0);
   toast(`Client plan started for ${np.person||"your client"}`); }
 function siteScreenNote(p){ if(!p||!p.fromSite||p.screen.done) return "";
-  return `<div class="msg info"><p class="small"><b>Screening from the website${p.fromSite.date?", "+esc(fmtDate(p.fromSite.date)):""}.</b> ${esc(p.person||"Your client")}'s answers are filled in. Go through them together and change any that are different today, then confirm.</p></div>`; }
+  return `<div class="msg info"><p class="small"><b>Red Flag Screen from the website${p.fromSite.date?", "+esc(fmtDate(p.fromSite.date)):""}.</b> ${esc(p.person||"Your client")}'s answers are filled in. Go through them together and change any that are different today, then confirm.</p></div>`; }
 // "From the website" tag on Step 1's carried answers (Sam, November 20): it stays until Sam changes the answer or taps "Looks right".
 function siteTag(p,k){ return p&&p.fromSite&&p.fromSite.open&&p.fromSite.open[k] ? `<span class="row" style="gap:12px;align-items:center;justify-content:flex-start"><span class="chip mid">From the website</span><button type="button" class="linkbtn small" data-act="site-ok" data-v="${k}">Looks right</button></span>` : ""; }
 function siteSeen(p,k){ if(p&&p.fromSite&&p.fromSite.open) delete p.fromSite.open[k]; }

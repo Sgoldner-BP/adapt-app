@@ -1,5 +1,5 @@
 // ADAPT offline cache. Bump VERSION on every release so phones pick up the new files.
-const VERSION = "adapt-v89";
+const VERSION = "adapt-v90";
 const CORE = ["./", "index.html", "manifest.webmanifest", "icon-192.png", "icon-512.png",
   "img/hip-v2/journey.jpg","img/mountain-start.jpg","img/mountain-10.jpg","img/mountain-11.jpg","img/hip-v2/five-movements-phone.jpg","img/hip-v2/continuum.jpg","img/before-after.jpg",
   "img/adapt-mark.svg","img/hip-v2/step1.jpg","img/hip-v2/step2.jpg","img/hip-v2/step3.jpg","img/hip-v2/step4.jpg","img/hip-v2/step5.jpg",
