@@ -221,6 +221,8 @@ nav.tabs button svg{width:22px;height:22px}
 nav.tabs button[aria-current="page"]{color:var(--blue)}
 nav.tabs{border-top:3px solid var(--blue-light)}
 .spark{width:100%;height:auto;display:block}
+.spark-scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
+.rlab{display:block;font-size:.75rem;color:var(--muted);white-space:nowrap}
 .code{font-family:ui-monospace,Menlo,monospace;font-size:.875rem;word-break:break-all;background:var(--soft);border-radius:6px;padding:8px;max-height:120px;overflow:auto}
 .hero{display:grid;gap:12px;padding-block:24px 4px}
 a.btn{text-decoration:none;display:inline-flex;align-items:center;justify-content:center}
@@ -646,6 +648,7 @@ const nextStep = p => STEPS.find(s=>!s.done(p));
 /* ---------- Views ---------- */
 let noneConfirm = null; // screening group ("rf" or "hh") whose "None of these apply" is waiting for its confirming tap
 let part = 0; // which page of a setup step is showing: a number, or "sum" for the step's summary
+let histY = null; // where the home screen was scrolled when "Show all" opened, to return there on Back
 let view = "home", coachData = null, importData = null, armed = null, logForm = null, selDay = null;
 
 function header(){
@@ -1165,19 +1168,21 @@ function dashboard(p){
   </div>
   <div class="card"><div class="row spread"><h2>Overload Exercise</h2><span class="chip">${p.logs.overload.filter(o=>daysBetween(o.date,t)<7).length} this week</span></div>
     <p class="small">${p.program.skip?"Skipped for now. Keep exploring and modifying.":esc(p.program.ov||"Not set yet")}${p.program.replaces?` <span class="muted">(replaces ${esc(p.program.replaces)})</span>`:""}</p>
-    ${recentTrends(p.logs.overload)}
+    ${cardOpen(p,"ov")?recentTrends(p.logs.overload):""}
     ${ovEditNote&&ovEditNote!==lastOv&&logForm!=="ov"&&p.logs.overload.includes(ovEditNote)?painNote(p,ovEditNote.nrsop,ovEditNote.rest,ovEditNote.date):""}
     ${lastOv&&logForm!=="ov"?painNote(p,lastOv.nrsop,lastOv.rest):""}
-    ${ovTable(p)}
+    ${ovTable(p,false,cardOpen(p,"ov")?"open":"closed")}
+    ${histControls("ov",p.logs.overload.length,cardOpen(p,"ov"))}
     ${logForm==="ov"?ovForm(p):`<button class="btn plain" data-act="logform" data-v="ov">Log a session</button>`}
   </div>
   <div class="card"><div class="row spread"><h2>Weekly Testing Movement</h2>${!tmSet?(tmNone?`<span class="chip alert">None found yet</span>`:`<span class="chip">Not set</span>`):due?`<span class="chip due">Due</span>`:`<span class="chip good">Next in ${nextIn} day${nextIn===1?"":"s"}</span>`}</div>
     ${!tmSet?(tmNone?`<p class="small">No movement reliably reproduces it yet. ${p.support==="sam"?"Sam has been flagged.":"See the follow-up advice in Step 2."} If you find one, add it in Step 2.</p><button class="btn plain small" data-act="go" data-v="step2">Go to Step 2</button>`:`<p class="small">Not set yet. Add it in Step 2.</p><button class="btn plain small" data-act="go" data-v="step2">Go to Step 2</button>`):`<p class="small">${esc(p.determine.move)}</p>
-    ${recentTrends(p.logs.tests)}
+    ${cardOpen(p,"test")?recentTrends(p.logs.tests):""}
     ${p.tmBase&&!p.logs.tests.some(r=>r.date>p.tmBase.after)?`<p class="fine"><b>New starting point set.</b> Your next test is the new baseline.</p>`:""}
     ${progressMsgs(p)}
     ${postTestRead(p)}
-    ${testTrend(p)}
+    ${testChart(p)}${testTable(p,false,cardOpen(p,"test")?"open":"closed")}
+    ${histControls("test",p.logs.tests.length+1,cardOpen(p,"test"))}
     ${logForm==="test"?testForm(p):`<button class="btn ${due?"":"plain"}" data-act="logform" data-v="test">Log this week's test</button>`}`}
   </div>
   <div class="card"><h2>${esc(skillLabel(p))} retest <span style="font-family:var(--body);font-size:.9rem;font-weight:700;color:var(--warn)">only when you feel ready (you’ll know when)</span></h2>
@@ -1256,7 +1261,7 @@ function openLog(p,v,i){ logForm=v||null; tmp={}; testAsk=null; logDraft=null; l
     const last=L[L.length-1], fresh=!!(p.tmBase&&!L.some(r=>r.date>p.tmBase.after)), d=p.determine;
     if(fresh) logDraft={dose:d.dose||"",range:d.range||"",load:d.load||"",notes:"",carried:"base"};
     else if(last) logDraft={dose:last.dose||"",range:last.range||"",load:last.load||"",notes:last.notes||"",carried:true}; } }
-function editBtn(kind,i,date){ return `<button class="linkbtn" data-act="log-edit" data-v="${kind}" data-i="${i}" aria-label="${esc(fmtDate(date))}: edit or delete">${esc(fmtDate(date))}</button>`; }
+function editBtn(kind,i,date,act){ return `<button class="linkbtn" data-act="${act||"log-edit"}" data-v="${kind}" data-i="${i}" aria-label="${esc(fmtDate(date))}: edit or delete">${esc(fmtDate(date))}</button>`; }
 const EDIT_HINT=`<p class="fine">Tap a date to edit or delete that entry.</p>`;
 function editTail(what){ return delAsk
   ? `<div class="msg warn" role="alert"><p class="small"><b>Delete this ${what}?</b> This can’t be undone.</p><div class="row"><button class="btn" data-act="log-del" data-v="yes">Delete</button><button class="btn plain" data-act="log-del" data-v="no">Keep it</button></div></div>`
@@ -1295,24 +1300,42 @@ function painNote(p,n,b,when){ if(!isPainful(p)||n==null||b==null||n<=b+2) retur
   return `<div class="msg warn"><p class="small"><b>Pain rule reminder${when?`, ${esc(fmtDate(when))} session`:""}.</b> During the exercise, pain can rise up to 2 points above your pain at rest, as long as it settles back to that shortly after. This entry (${n}/10) is more than 2 points above your pain at rest (${b}/10). If it doesn’t settle back shortly after, that’s your signal to scale back next time.</p></div>`; }
 
 function rmBtn(list,i){ const k=list+":"+i; return `<button class="btn small ghost" data-act="rm" data-list="${list}" data-i="${i}">${armed===k?"Tap again to remove":"Remove"}</button>`; }
-function testTrend(p, ro){
-  const L=p.logs.tests; const base={date:p.created,dose:p.determine.dose,range:p.determine.range,load:p.determine.load,nrsop:p.determine.nrsop,notes:"Starting point"};
-  const rows=[base,...L];
+// Weekly test and Overload history (Sam, December 22, 2026): each card opens collapsed to the initial entry and the newest one,
+// with the trend chart and the log button; expanded, the initial stays pinned on top with the 3 newest under it, newest first,
+// and "Show all" opens the whole list on its own screen. The card remembers how it was left (p.cardOpen). Entries are numbered:
+// "Initial" and "Retest 1, 2, 3..." for the test, "Session 1, 2, 3..." for the Overload Exercise.
+function cardOpen(p,k){ return !!(p.cardOpen&&p.cardOpen[k]); }
+function testRows(p){ const L=p.logs.tests; return [{date:p.created,dose:p.determine.dose,range:p.determine.range,load:p.determine.load,nrsop:p.determine.nrsop,notes:"Starting point"},...L]; }
+const testLabel = i => i ? "Retest "+i : "Initial";
+// which entries a card shows: the first one pinned on top, then the newest first (all of them, the 3 newest, or just the newest)
+function histPick(n, mode){ const idx=[...Array(n).keys()]; if(n<=1) return idx; const rest=idx.slice(1).reverse(); return [0,...(mode==="all"?rest:rest.slice(0,mode==="open"?3:1))]; }
+function testChart(p){ const rows=testRows(p);
   const pts=rows.map(r=>r.nrsop).map((v,i)=>[i,v]).filter(x=>x[1]!=null);
-  let spark="";
-  if(pts.length>=2){ const W=300,H=112,pad=13,left=34; const n=rows.length-1||1;
-    const X=i=>left+(W-left-pad)*i/n, Y=v=>pad+(H-2*pad)*v/10;
-    const d=pts.map((p,k)=>(k?"L":"M")+X(p[0]).toFixed(1)+","+Y(p[1]).toFixed(1)).join(" ");
-    const last=pts[pts.length-1];
-    spark=`<svg class="spark" viewBox="0 0 ${W} ${H}" role="img" aria-label="Testing Movement NRSoP over time, lower is better"><line x1="${left}" x2="${W-pad}" y1="${Y(0)}" y2="${Y(0)}" stroke="var(--line)"/><line x1="${left}" x2="${W-pad}" y1="${Y(5)}" y2="${Y(5)}" stroke="var(--line)" stroke-dasharray="3 3"/><line x1="${left}" x2="${W-pad}" y1="${Y(10)}" y2="${Y(10)}" stroke="var(--line)"/><text x="${left-6}" y="${Y(0)+6}" font-size="17" fill="var(--muted)" text-anchor="end">0</text><text x="${left-6}" y="${Y(5)+6}" font-size="17" fill="var(--muted)" text-anchor="end">5</text><text x="${left-6}" y="${Y(10)+6}" font-size="17" fill="var(--muted)" text-anchor="end">10</text><path d="${d}" fill="none" stroke="var(--blue)" stroke-width="2"/>${pts.map(q=>`<circle cx="${X(q[0])}" cy="${Y(q[1])}" r="3" fill="var(--blue)"/>`).join("")}<circle cx="${X(last[0])}" cy="${Y(last[1])}" r="5" fill="var(--blue)"/></svg><p class="fine">NRSoP during the test (0 at the top: higher on the chart means less pain). Improvement in dose, range, or load counts as progress too.</p>`; }
+  if(pts.length<2) return "";
+  const n=rows.length-1||1, step=36, pad=13, left=34, W=Math.max(300, left+pad+n*step), H=134, top=13, bot=34;
+  const X=i=>left+(W-left-pad)*i/n, Y=v=>top+(H-top-bot)*v/10;
+  const d=pts.map((q,k)=>(k?"L":"M")+X(q[0]).toFixed(1)+","+Y(q[1]).toFixed(1)).join(" ");
+  const last=pts[pts.length-1], init=rows[0].nrsop;
+  const grid=[0,5,10].map(v=>`<line x1="${left}" x2="${W-pad}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"${v===5?' stroke-dasharray="3 3"':""}/><text x="${left-6}" y="${Y(v)+6}" font-size="17" fill="var(--muted)" text-anchor="end">${v}</text>`).join("");
+  const initLine = init!=null ? `<line x1="${left}" x2="${W-pad}" y1="${Y(init)}" y2="${Y(init)}" stroke="var(--warn)" stroke-opacity=".6" stroke-dasharray="2 4"/><text x="${W-pad}" y="${Y(init)-4}" font-size="12" fill="var(--warn)" text-anchor="end">Initial</text>` : "";
+  const full = i => `${testLabel(i)}, ${fmtDate(rows[i].date)}: ${rows[i].nrsop}/10`;
+  const dots = pts.map(q=>`<circle cx="${X(q[0])}" cy="${Y(q[1])}" r="${q===last?5:3}" fill="var(--blue)"/><text x="${X(q[0])}" y="${H-10}" font-size="13" fill="var(--muted)" text-anchor="middle">${q[0]?"R"+q[0]:"Init"}</text><circle cx="${X(q[0])}" cy="${Y(q[1])}" r="14" fill="transparent" data-act="dot" data-v="${esc(full(q[0]))}" style="cursor:pointer"><title>${esc(full(q[0]))}</title></circle>`).join("");
+  const svg=`<svg class="spark" viewBox="0 0 ${W} ${H}" style="width:${(W/300*100).toFixed(1)}%" role="img" aria-label="Testing Movement NRSoP over time, lower is better">${grid}${initLine}<path d="${d}" fill="none" stroke="var(--blue)" stroke-width="2"/>${dots}</svg>`;
+  return `<div class="spark-scroll">${svg}</div><p class="fine">NRSoP during the test (0 at the top: higher on the chart means less pain). ${init!=null?"The dotted orange line is your initial test. ":""}Tap a dot for its date. Improvement in dose, range, or load counts as progress too.</p>`; }
+function testTable(p, ro, mode){ const L=p.logs.tests; const rows=testRows(p);
   const cols=[["Dose","dose"],["Range","range"],["Load","load"]].filter(([,k])=>rows.some(r=>r[k]));
   const nb = p.tmBase ? L.find(r=>r.date>p.tmBase.after) : null;
-  const tbl = `<div class="tbl-wrap"><table><thead><tr><th>Date</th>${isPainful(p)?"<th>NRSoP</th>":""}${L.some(r=>r.trend)?"<th>Trend</th>":""}${cols.map(c=>`<th>${c[0]}</th>`).join("")}<th>Notes</th></tr></thead><tbody>${rows.map((r,i)=>({r,i})).reverse().map(({r,i})=>`<tr><td>${i&&!ro?editBtn("test",i-1,r.date):esc(i?fmtDate(r.date):"Start")}</td>${isPainful(p)?`<td>${r.nrsop==null?"":r.nrsop+"/10"}</td>`:""}${L.some(r=>r.trend)?`<td>${i?trChip(r.trend):""}</td>`:""}${cols.map(c=>`<td>${esc(r[c[1]])}</td>`).join("")}<td class="wrap">${i&&nb&&r===nb?`<b>New starting point.</b> `:""}${!isPainful(p)&&i&&r.free!=null?(r.free?"Didn’t feel limited. ":"Still limited. "):""}${esc(i?r.notes:"")}</td></tr>`).join("")}</tbody></table></div>${!ro&&L.length?EDIT_HINT:""}`;
-  return spark+tbl;
-}
-function ovTable(p,ro){ const L=p.logs.overload; if(!L.length) return `<p class="fine">No sessions logged yet.</p>`;
+  const act = mode==="all" ? "log-edit-home" : "log-edit";
+  return `<div class="tbl-wrap"><table><thead><tr><th>Date</th>${isPainful(p)?"<th>NRSoP</th>":""}${L.some(r=>r.trend)?"<th>Trend</th>":""}${cols.map(c=>`<th>${c[0]}</th>`).join("")}<th>Notes</th></tr></thead><tbody>${histPick(rows.length, ro?"all":mode).map(i=>{ const r=rows[i]; return `<tr><td>${i&&!ro?editBtn("test",i-1,r.date,act):esc(fmtDate(r.date))}<span class="rlab">${testLabel(i)}</span></td>${isPainful(p)?`<td>${r.nrsop==null?"":r.nrsop+"/10"}</td>`:""}${L.some(r=>r.trend)?`<td>${i?trChip(r.trend):""}</td>`:""}${cols.map(c=>`<td>${esc(r[c[1]])}</td>`).join("")}<td class="wrap">${i&&nb&&r===nb?`<b>New starting point.</b> `:""}${!isPainful(p)&&i&&r.free!=null?(r.free?"Didn’t feel limited. ":"Still limited. "):""}${esc(i?r.notes:"")}</td></tr>`; }).join("")}</tbody></table></div>${!ro&&L.length?EDIT_HINT:""}`; }
+// the coach view (read only) and anything else that wants the whole history
+function testTrend(p, ro){ return testChart(p)+testTable(p, ro, "all"); }
+function histControls(k, n, open){ if(n<=2) return "";
+  return `<div class="row">${`<button class="btn small plain" data-act="card-toggle" data-v="${k}" aria-expanded="${open}">${open?"Show less":"Show more"}</button>`}${open&&n>4?`<button class="btn small plain" data-act="show-all" data-v="${k==="test"?"testlog":"ovlog"}">Show all (${n})</button>`:""}</div>`; }
+function ovTable(p,ro,mode){ const L=p.logs.overload; if(!L.length) return `<p class="fine">No sessions logged yet.</p>`;
   const cols=[["Reps","sets"],["Range","range"],["Load","load"]].filter(([,k])=>L.some(r=>r[k])); const notes=L.some(r=>r.notes);
-  return `<div class="tbl-wrap"><table><thead><tr><th>Date</th>${isPainful(p)?(L.some(r=>r.rest!=null)?"<th>At rest</th>":"")+"<th>During</th>":""}${L.some(r=>r.trend)?"<th>Trend</th>":""}${cols.map(c=>`<th>${c[0]}</th>`).join("")}${notes?"<th>Notes</th>":""}</tr></thead><tbody>${L.map((r,i)=>({r,i})).slice(ro?-20:-4).reverse().map(({r,i})=>`<tr><td>${ro?esc(fmtDate(r.date)):editBtn("ov",i,r.date)}</td>${isPainful(p)?(L.some(r=>r.rest!=null)?`<td>${r.rest==null?"":r.rest+"/10"}</td>`:"")+`<td>${r.nrsop==null?"":r.nrsop+"/10"}</td>`:""}${L.some(r=>r.trend)?`<td>${trChip(r.trend)}</td>`:""}${cols.map(c=>`<td>${esc(r[c[1]])}</td>`).join("")}${notes?`<td class="wrap">${esc(r.notes)}</td>`:""}</tr>`).join("")}</tbody></table></div>${ro?"":EDIT_HINT}`; }
+  const act = mode==="all" ? "log-edit-home" : "log-edit";
+  const pick = ro ? histPick(L.length,"all").slice(0,20) : histPick(L.length, mode||"open");
+  return `<div class="tbl-wrap"><table><thead><tr><th>Date</th>${isPainful(p)?(L.some(r=>r.rest!=null)?"<th>At rest</th>":"")+"<th>During</th>":""}${L.some(r=>r.trend)?"<th>Trend</th>":""}${cols.map(c=>`<th>${c[0]}</th>`).join("")}${notes?"<th>Notes</th>":""}</tr></thead><tbody>${pick.map(i=>{ const r=L[i]; return `<tr><td>${ro?esc(fmtDate(r.date)):editBtn("ov",i,r.date,act)}<span class="rlab">Session ${i+1}</span></td>${isPainful(p)?(L.some(r=>r.rest!=null)?`<td>${r.rest==null?"":r.rest+"/10"}</td>`:"")+`<td>${r.nrsop==null?"":r.nrsop+"/10"}</td>`:""}${L.some(r=>r.trend)?`<td>${trChip(r.trend)}</td>`:""}${cols.map(c=>`<td>${esc(r[c[1]])}</td>`).join("")}${notes?`<td class="wrap">${esc(r.notes)}</td>`:""}</tr>`; }).join("")}</tbody></table></div>${ro?"":EDIT_HINT}`; }
 function skillTable(p,ro){ const L=p.logs.skill; if(!L.length) return "";
   const tc=L.some(r=>r.trend); return `<div class="tbl-wrap"><table><thead><tr><th>Date</th><th>PSFS</th>${tc?"<th>Trend</th>":""}<th>Notes</th>${ro?"":"<th></th>"}</tr></thead><tbody>${L.map((r,i)=>`<tr><td>${esc(fmtDate(r.date))}</td><td>${r.psfs==null?"":r.psfs+"/10"}</td>${tc?`<td>${trChip(r.trend)}</td>`:""}<td class="wrap">${esc(r.notes)}</td>${ro?"":`<td>${rmBtn("skill",i)}</td>`}</tr>`).join("")}</tbody></table></div>`; }
 
@@ -1344,6 +1367,10 @@ function summaryText(p){
 function checkinText(p){ return (p.support==="sam"?"Hi Sam, here's my ADAPT check-in.\n\n":"")+summaryText(p); }
 const checkinSubject = p => "ADAPT check-in: "+(planCode(p)||"(no name)");
 let linkCache = {};
+V.testlog = () => { const p=P(); return `<div class="stack"><button class="btn plain small" data-act="hist-back">Back</button>
+  <div class="card"><h2>Weekly Testing Movement: all tests</h2><p class="small">${esc(p.determine.move||"")}</p>${recentTrends(p.logs.tests)}${testChart(p)}${testTable(p,false,"all")}</div></div>`; };
+V.ovlog = () => { const p=P(); return `<div class="stack"><button class="btn plain small" data-act="hist-back">Back</button>
+  <div class="card"><h2>Overload Exercise: all sessions</h2><p class="small">${esc(p.program.ov||"")}</p>${recentTrends(p.logs.overload)}${ovTable(p,false,"all")}</div></div>`; };
 V.checkin = () => { const p=P(); const s=checkinText(p); const sam=p.support==="sam";
   if(!sam){ // Solo: a self-review page with optional sharing, and the route to ADAPT's coaching (Sam, October 27, 2026)
     return `<div class="stack">
@@ -1389,7 +1416,7 @@ function startSupportNote(p){ if(!p||!p.startSent||p.startDone===p.startSent) re
   const btn=id?`<a class="btn small" href="${SAM_CLIENT_PAGE}?a=client&do=start&id=${encodeURIComponent(id)}&d=${encodeURIComponent(p.startSent)}" target="_blank" rel="noopener">Start support (${esc(fmtDate(p.startSent))})</a>`:"";
   return `<div class="msg info"><b>Next: start their support</b><p class="small">${id?`This opens your confirm page with ${esc(fmtDate(p.startSent))} filled in, the day you sent it, so the dashboard counts from the same day. Nothing starts until you confirm there.`:`This plan didn't come from a website link, so start it from the dashboard's Needs you, dated ${esc(fmtDate(p.startSent))}, the day you sent it.`}</p><div class="row">${btn}<button class="btn small plain" data-act="start-done">${id?"Done":"Got it"}</button></div></div>`; }
 // The client's own progress on their device, kept when Sam sends an updated plan (Sam, November 23, 2026).
-const KEEP_ON_UPDATE=["testCard","tracking","trackStart","checkinLogged","checkinSaved","notified","callBooked","upgradeHide","weekSent","cal","calNo","handoff","handoffNo","reentries","win","ladder","tmBase","ceilAns","changed","testLogged","nudgeSeen"];
+const KEEP_ON_UPDATE=["cardOpen","testCard","tracking","trackStart","checkinLogged","checkinSaved","notified","callBooked","upgradeHide","weekSent","cal","calNo","handoff","handoffNo","reentries","win","ladder","tmBase","ceilAns","changed","testLogged","nudgeSeen"];
 function planOnly(p){ const c=JSON.parse(JSON.stringify(p)); c.logs={daily:{},tests:[],overload:[],skill:[]}; c.note=""; delete c._draft; delete c.fromSite; return c; }
 
 /* ---------- Learn ---------- */
@@ -1507,12 +1534,14 @@ function render(){
   if(testPop&&(v!=="home"||!testCardDue(hp))) testPop=false;
   app.innerHTML = (v==="welcome"?"":header()) + (v==="home"&&store.moveNote?moveCard():"") + V[v]() + (testPop?testPopBox(hp):"");
   if(testPop){ const b=app.querySelector(".pop .btn"); if(b) b.focus({preventScroll:true}); }
-  const tabMap={home:"home",steps:"steps",screen:"steps",step1:"steps",step2:"steps",step3:"steps",step4:"steps",step5:"steps",learn:"learn",track:"home",checkin:"checkin",more:"more",restore:"more",open:"more"};
+  app.querySelectorAll(".spark-scroll").forEach(el=>{ el.scrollLeft=el.scrollWidth; });   // trend charts open on the newest dots
+  const tabMap={home:"home",steps:"steps",screen:"steps",step1:"steps",step2:"steps",step3:"steps",step4:"steps",step5:"steps",learn:"learn",track:"home",testlog:"home",ovlog:"home",checkin:"checkin",more:"more",restore:"more",open:"more"};
   tabs.querySelectorAll("button").forEach(b=>b.setAttribute("aria-current", tabMap[v]===b.dataset.v?"page":"false"));
 }
 function go(v, fromHistory, pt){ if(view==="screen" && v!=="screen") checkScreenFlag(P()); const changed=v!==view||(pt!==undefined&&pt!==part); view=v;
   part = pt!==undefined ? pt : (PARTS[v] && stepHasData(P(),v) ? "sum" : 0);
-  logForm=null; armed=null; tmp={}; selDay=null; logDraft=null; logEdit=null; delAsk=false; ovEditNote=null; render(); window.scrollTo(0,0);
+  logForm=null; armed=null; tmp={}; selDay=null; logDraft=null; logEdit=null; delAsk=false; ovEditNote=null; render();
+  if(fromHistory && histY!=null && (v==="home"||v==="track")){ window.scrollTo(0,histY); histY=null; } else window.scrollTo(0,0);
   if(!fromHistory && changed){ try{ history.pushState({view:v,part},"",baseURL()); }catch(e){} } }
 function setPart(pt){ if(pt===part) return; part=pt; render(); window.scrollTo(0,0); try{ history.pushState({view,part},"",baseURL()); }catch(e){} }
 // Back button / back swipe moves between screens instead of leaving the app
@@ -1574,6 +1603,11 @@ document.addEventListener("click", async e=>{
     case "start-tracking": if(!p.tracking){ p.tracking=true; p.trackStart=today(); logEvent(p,"Plan started"); } save(true); go("home"); break;
     case "daily": { const t=selDay||today(); const d=p.logs.daily[t]||(p.logs.daily[t]={}); d[a.dataset.k]=!d[a.dataset.k]; save(); const y=window.scrollY; render(); window.scrollTo(0,y); break; }
     case "logform": { openLog(p,v); const y=window.scrollY; render(); window.scrollTo(0,y); break; }
+    case "card-toggle": { p.cardOpen={...(p.cardOpen||{}),[v]:!cardOpen(p,v)}; save(true); const y=window.scrollY; render(); window.scrollTo(0,y); break; }
+    case "dot": toast(v); break;
+    case "show-all": { histY=window.scrollY; go(v); break; }
+    case "hist-back": { if(history.length>1) history.back(); else go("home"); break; }
+    case "log-edit-home": { go(p.handoff?"track":"home"); openLog(p,v,Number(a.dataset.i)); render(); const f=document.getElementById(v==="test"?"t-date":"o-date"); if(f) f.closest(".card").scrollIntoView({block:"start"}); break; }
     case "log-edit": { openLog(p,v,Number(a.dataset.i)); render(); const f=document.getElementById(v==="test"?"t-date":"o-date"); if(f) f.closest(".card").scrollIntoView({block:"start"}); break; }
     case "log-del": { if(logEdit==null) break; const list=logForm==="test"?"tests":"overload";
       if(v==="yes"){ const t=list==="tests"; if(t) freezeCheck(p); const before=t?progressCheck(p):null; p.logs[list].splice(logEdit,1); save(true); if(t) testsEdited(p,before); openLog(p,null); render(); toast(list==="tests"?"Test deleted":"Session deleted"); break; }
