@@ -199,7 +199,9 @@ th{font-size:.875rem;text-transform:uppercase;letter-spacing:.05em;color:var(--m
 .trend-row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
 .days14{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}
 .days14 button{font:inherit;font-size:.875rem;color:var(--muted);border:1px solid var(--ctl);background:var(--surface);border-radius:8px;min-height:52px;display:grid;gap:3px;justify-items:center;align-content:center;padding:4px 0;cursor:pointer}
-.days14 button[aria-pressed="true"]{border-color:var(--blue);box-shadow:0 0 0 2px var(--blue-line)}
+.days14 button[aria-pressed="true"]{border:2px solid var(--blue);background:var(--blue-soft);color:var(--blue);font-weight:700;box-shadow:0 0 0 2px var(--blue-line)}
+.days14 button[aria-pressed="true"] .dot:not(.on){border-color:var(--blue)}
+.logday{font-size:1.05rem;margin:0}.logday span{color:var(--blue)}
 .days14 .dd{display:flex;gap:3px}
 .days14 .dot{width:10px;height:10px}
 .days14 .pre{min-height:52px;display:grid;justify-items:center;align-content:center;font-size:.875rem;color:var(--muted);border:1px dashed var(--line);border-radius:8px}
@@ -598,7 +600,7 @@ function logCheckin(p){ if(!p||p.checkinLogged===today()) return; p.checkinLogge
 // queued offline like flags, live site only. Email and messages stay the way they reach Sam.
 const CLIENT_SCRIPT = "https://script.google.com/macros/s/AKfycbwW4eqgjC-xO8oE_cFK9gTZre96kB6aFVO2ZYZUAq0l4uuW3PGfEaGkNCP70vSxvgTSKw/exec";
 function saveCheckin(p, link){ if(!notifies(p)) return; const text=checkinText(p); if(p.checkinSaved===text) return; p.checkinSaved=text; const i=supportInfo(p);
-  (store.checkinOut=store.checkinOut||[]).push({kind:"checkin", id:uid(), code:planCode(p)||"(no name)", tier:TIERS[tierOf(p)].name, week:i?i.week+" of "+i.weeks:"", note:p.note||"", summary:checkinText(p), link});
+  (store.checkinOut=store.checkinOut||[]).push({kind:"checkin", id:uid(), code:planCode(p)||"(no name)", tier:TIERS[tierOf(p)].name, week:i?i.week+" of "+i.weeks+(isFinalCheckin(p)?" (final)":""):"", note:p.note||"", summary:checkinText(p), link});
   save(true); flushCheckins(); }
 let flushingCheckins=false;
 async function flushCheckins(){ if(flushingCheckins||!store.checkinOut||!store.checkinOut.length||location.hostname!==FLAG_LIVE_HOST||PREVIEW||!navigator.onLine) return; flushingCheckins=true;
@@ -741,6 +743,7 @@ function handoffView(p){ const sam=p.support==="sam"; const goal=(p.assess.goal|
         : `<button class="btn" data-act="win-share">Share it with the ADAPT team</button><p class="fine">This opens an email to Sam with your summary, and lets the ADAPT team know about your win.</p>`);
   return `<div class="stack">
   ${supportEndedCard(p)}
+  ${finalCheckin(p)?checkinCard(p):""}
   <div class="card"><img class="fig" src="img/mountain-10.jpg" alt="The hiker stands on top of the first ridge, looking up at the higher sunlit peak." width="1000" height="807"><span class="eyebrow">ADAPT complete</span><h1>10/10</h1>
     <p>${who} holding your ${sk} back anymore. That’s the ADAPT part done; the next part happens in your regular training.</p>
     <p><b>Take these with you:</b></p><ul class="tight">
@@ -1119,9 +1122,13 @@ function calCard(p){ if(!calOn(p)) return ""; const t=today(), c=p.cal;
 /* ---------- Dashboard ---------- */
 // The crux, repeated where it's used (Sam, call feedback November 8, 2026), so nobody has to page back to it
 const cruxRef = p => `<div class="crux-ref"><b>Your crux</b><p class="small">${p.determine.crux.trim()?esc(p.determine.crux):`<span class="muted">Not filled in yet.</span> <button type="button" class="linkbtn" data-act="go" data-v="step2">Find it in Discover</button>`}</p></div>`;
-function checkinDue(p){ if(!p||!p.tracking||p.origin==="coach"||p.handoff) return 0;
-  const from=p.checkinLogged||p.trackStart||p.created; const d=daysBetween(from,today()); return d>=14?d:0; }
-function checkinCard(p){ const d=checkinDue(p); if(!d) return ""; const sam=p.support==="sam"&&!p.supportEnded;
+function checkinDue(p){ if(!p||!p.tracking||p.origin==="coach") return 0;
+  const from=p.checkinLogged||p.trackStart||p.created; const d=daysBetween(from,today());
+  const f=finalCheckin(p); if(f) return f.sent?0:Math.max(1,d);   // asked even after the 10/10 hand-off, while support runs
+  if(p.handoff) return 0;
+  return d>=14?d:0; }
+function checkinCard(p){ const d=checkinDue(p); if(!d) return ""; const sam=p.support==="sam"&&!p.supportEnded; const f=sam&&finalCheckin(p);
+  if(f) return `<div class="msg info"><b>Time for your final check-in</b><p class="small">Your support with Sam runs through ${esc(fmtDate(f.last))}. Send him your final check-in now, so he can reply and go over it with you before then.</p><button class="btn small" data-act="go" data-v="checkin">Send my final check-in to Sam</button></div>`;
   return sam
    ? `<div class="msg info"><b>Time for your check-in</b><p class="small">It’s been ${p.checkinLogged?"2 weeks since your last check-in":"2 weeks since you started"}. Send Sam your progress so he can look it over and adjust your plan if needed.</p><button class="btn small" data-act="go" data-v="checkin">Send a check-in to Sam</button></div>`
    : `<div class="msg info"><b>Time for your 2-week review</b><p class="small">Look back at the last 2 weeks: how often you did your movements, and what your tests say.</p><button class="btn small" data-act="go" data-v="checkin">Review my progress</button></div>`; }
@@ -1146,7 +1153,7 @@ function dashboard(p){
   ${offerCards(p)}
   ${calCard(p)}
   ${mm.length?`<div class="msg warn"><b>Still to find</b><p class="small">Your ${esc(missingPhrase(mm))}. Finding ${mm.length>1?"these":"it"} is the first adjustment to make.</p><div class="row">${[...new Set(mm.map(x=>x[0]))].map(s=>`<button class="btn small plain" data-act="go" data-v="${s}">Go to Step ${s.slice(-1)}</button>`).join("")}</div></div>`:""}
-  <div class="card"><div class="row spread"><span class="eyebrow">${sd===t?`Today, ${esc(fmtDate(t))}`:`${esc(new Date(sd+"T12:00:00").toLocaleDateString(undefined,{weekday:"long"}))}, ${esc(fmtDate(sd))}`}</span>${sd===t?"":`<button class="btn small plain" data-act="pickday" data-v="${t}">Back to today</button>`}</div>
+  <div class="card"><div class="row spread"><h2 class="logday">Logging for <span>${esc(new Date(sd+"T12:00:00").toLocaleDateString(undefined,{weekday:"long"}))}, ${esc(fmtDate(sd))}</span>${sd===t?" (today)":""}</h2>${sd===t?"":`<button class="btn small plain" data-act="pickday" data-v="${t}">Back to today</button>`}</div>
     <div class="today">
       <button class="done-btn" data-act="daily" data-k="pfm" aria-pressed="${!!day.pfm}" ${p.approach.pfm.trim()?"":"disabled"}><b>Pain-Free Motion</b><span>${esc(p.approach.pfm||"Not set yet")}</span><span class="state">${!p.approach.pfm.trim()?"Add it in Step 3 first":day.pfm?"✅ Done":"Tap when done"}</span><span class="fine">${c14.pfm} of ${ofDays}</span></button>
       <button class="done-btn" data-act="daily" data-k="cc" aria-pressed="${!!day.cc}" ${ccText(p)?"":"disabled"}><b>Contraction Couplet</b><span>${esc(ccText(p)||"Not set yet")}</span><span class="state">${!ccText(p)?"Add it in Step 3 first":day.cc?"✅ Done":"Tap when done"}</span><span class="fine">${c14.cc} of ${ofDays}</span></button>
@@ -1300,7 +1307,7 @@ function testTrend(p, ro){
     spark=`<svg class="spark" viewBox="0 0 ${W} ${H}" role="img" aria-label="Testing Movement NRSoP over time, lower is better"><line x1="${left}" x2="${W-pad}" y1="${Y(0)}" y2="${Y(0)}" stroke="var(--line)"/><line x1="${left}" x2="${W-pad}" y1="${Y(5)}" y2="${Y(5)}" stroke="var(--line)" stroke-dasharray="3 3"/><line x1="${left}" x2="${W-pad}" y1="${Y(10)}" y2="${Y(10)}" stroke="var(--line)"/><text x="${left-6}" y="${Y(0)+6}" font-size="17" fill="var(--muted)" text-anchor="end">0</text><text x="${left-6}" y="${Y(5)+6}" font-size="17" fill="var(--muted)" text-anchor="end">5</text><text x="${left-6}" y="${Y(10)+6}" font-size="17" fill="var(--muted)" text-anchor="end">10</text><path d="${d}" fill="none" stroke="var(--blue)" stroke-width="2"/>${pts.map(q=>`<circle cx="${X(q[0])}" cy="${Y(q[1])}" r="3" fill="var(--blue)"/>`).join("")}<circle cx="${X(last[0])}" cy="${Y(last[1])}" r="5" fill="var(--blue)"/></svg><p class="fine">NRSoP during the test (0 at the top: higher on the chart means less pain). Improvement in dose, range, or load counts as progress too.</p>`; }
   const cols=[["Dose","dose"],["Range","range"],["Load","load"]].filter(([,k])=>rows.some(r=>r[k]));
   const nb = p.tmBase ? L.find(r=>r.date>p.tmBase.after) : null;
-  const tbl = `<div class="tbl-wrap"><table><thead><tr><th>Date</th>${isPainful(p)?"<th>NRSoP</th>":""}${L.some(r=>r.trend)?"<th>Trend</th>":""}${cols.map(c=>`<th>${c[0]}</th>`).join("")}<th>Notes</th></tr></thead><tbody>${rows.map((r,i)=>`<tr><td>${i&&!ro?editBtn("test",i-1,r.date):esc(i?fmtDate(r.date):"Start")}</td>${isPainful(p)?`<td>${r.nrsop==null?"":r.nrsop+"/10"}</td>`:""}${L.some(r=>r.trend)?`<td>${i?trChip(r.trend):""}</td>`:""}${cols.map(c=>`<td>${esc(r[c[1]])}</td>`).join("")}<td class="wrap">${i&&nb&&r===nb?`<b>New starting point.</b> `:""}${!isPainful(p)&&i&&r.free!=null?(r.free?"Didn’t feel limited. ":"Still limited. "):""}${esc(i?r.notes:"")}</td></tr>`).join("")}</tbody></table></div>${!ro&&L.length?EDIT_HINT:""}`;
+  const tbl = `<div class="tbl-wrap"><table><thead><tr><th>Date</th>${isPainful(p)?"<th>NRSoP</th>":""}${L.some(r=>r.trend)?"<th>Trend</th>":""}${cols.map(c=>`<th>${c[0]}</th>`).join("")}<th>Notes</th></tr></thead><tbody>${rows.map((r,i)=>({r,i})).reverse().map(({r,i})=>`<tr><td>${i&&!ro?editBtn("test",i-1,r.date):esc(i?fmtDate(r.date):"Start")}</td>${isPainful(p)?`<td>${r.nrsop==null?"":r.nrsop+"/10"}</td>`:""}${L.some(r=>r.trend)?`<td>${i?trChip(r.trend):""}</td>`:""}${cols.map(c=>`<td>${esc(r[c[1]])}</td>`).join("")}<td class="wrap">${i&&nb&&r===nb?`<b>New starting point.</b> `:""}${!isPainful(p)&&i&&r.free!=null?(r.free?"Didn’t feel limited. ":"Still limited. "):""}${esc(i?r.notes:"")}</td></tr>`).join("")}</tbody></table></div>${!ro&&L.length?EDIT_HINT:""}`;
   return spark+tbl;
 }
 function ovTable(p,ro){ const L=p.logs.overload; if(!L.length) return `<p class="fine">No sessions logged yet.</p>`;
@@ -1692,7 +1699,14 @@ const SUPPORT_DAYS = 84;   // Guided; per-offer lengths are in TIERS (November 1
 // Week counter and a renewal heads-up at week 10 (Sam, October 27, 2026)
 function supportInfo(p){ if(!p||p.support!=="sam"||p.origin==="coach") return null; const s=p.supportStart||p.trackStart||p.created; const d=daysBetween(s,today()), weeks=supportDays(p)/7;
   return { week:Math.min(weeks,Math.floor(d/7)+1), weeks, end:addDays(s,supportDays(p)), days:d, start:s, name:TIERS[tierOf(p)].name }; }
-function supportLine(p){ const i=supportInfo(p); return i?`${i.name}: week ${i.week} of ${i.weeks} (through ${fmtDate(addDays(i.end,-1))})`:""; }
+function supportLine(p){ const i=supportInfo(p); return i?`${i.name}: week ${i.week} of ${i.weeks} (through ${fmtDate(addDays(i.end,-1))})${isFinalCheckin(p)?", final check-in":""}`:""; }
+// The final check-in (Sam, December 2026): the app asks for it on day 12 of ADAPT Starter or day 82 of ADAPT Guided, the
+// second-to-last day of support, so Sam can reply and go over it with them before support ends. A check-in sent from 2 days
+// before that day counts as the final one. Returns null outside those last 2 days of support.
+function finalCheckin(p){ const i=supportInfo(p); if(!i||p.supportEnded||i.days>=supportDays(p)) return null; const due=supportDays(p)-2;
+  if(i.days<due) return null; return { last:addDays(i.end,-1), sent:!!p.checkinLogged && p.checkinLogged>=addDays(i.start,due-2) }; }
+// a check-in sent from day 10 of ADAPT Starter or day 80 of ADAPT Guided counts as the final one, so it's labelled final for Sam
+function isFinalCheckin(p){ const i=supportInfo(p); return !!i && !p.supportEnded && i.days>=supportDays(p)-4 && i.days<supportDays(p); }
 function supportCheck(p){ if(!p||p.support!=="sam"||p.origin==="coach") return; const s=p.supportStart||p.trackStart||p.created;
   if(tierOf(p)==="guided" && daysBetween(s,today())>=70 && daysBetween(s,today())<supportDays(p)){ p.notified=p.notified||{}; if(p.notified.renewal!==s){ p.notified.renewal=s; save(true); queueFlag(p,"Renewal in 2 weeks"); } }
   if(daysBetween(s,today())>=supportDays(p)){ p.support="self"; p.supportEnded=today(); delete p.supportEndedSeen; save(true); } }
