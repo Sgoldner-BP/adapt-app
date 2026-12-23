@@ -1085,9 +1085,25 @@ function missingSteps(p){ const m=[];
 const CAL_WEEKS=12;
 const CAL_MAIL_URL="https://script.google.com/macros/s/AKfycbxAPuxASgcbMpR4XLCuQNf6dp652CNOPSVnNQ_TN8D0mB-imNC1vhJ16iAJNCPqfaf-Dw/exec"; // the email script in Sam's Google account (set when it's deployed)
 let calForm=false, calSending=false;
+// What the client has picked on the reminders form but not sent yet (Sam, December 23, 2026: a picked test day snapped back
+// while sending). It stays on screen through every redraw, a failed send included, and is cleared once the send works. Only
+// in memory: the email is never saved. The in-app weekly test keeps the saved day until the reminders are sent, so the app and
+// the calendar never disagree; the form says so under the day picker.
+let calDraft = null;
+const CAL_FIELDS = {"cal-daily":"daily","cal-testday":"testDay","cal-testtime":"testTime","cal-email":"email"};
+function calNote(el){ const p=P(); const k=CAL_FIELDS[el.id]; if(!p||!k) return;
+  if(!calDraft||calDraft.id!==p.id) calDraft={id:p.id}; calDraft[k]= k==="testDay" ? Number(el.value) : el.value;
+  const n=document.getElementById("cal-daynote"); if(n){ n.textContent=calDayNote(p); n.hidden=!n.textContent; } }
+function calDayNote(p){ const saved=Number(calSavedPicks(p).testDay), d=calDefaults(p);
+  if(Number(d.testDay)===saved) return "";
+  const name=n=>new Date(2026,10,1+n).toLocaleDateString(undefined,{weekday:"long"});
+  return `Your weekly test in the app moves from ${name(saved)} to ${name(Number(d.testDay))} once you send these reminders.`; }
 const calOn = p => !!(p&&p.tracking&&p.origin!=="coach"&&!p.handoff);
-function calDefaults(p){ const c=p.cal||{}; const st=p.trackStart||today();
+function calSavedPicks(p){ const c=p.cal||{}; const st=p.trackStart||today();
   return {daily:c.daily||"08:00", testDay:c.testDay??new Date(st+"T12:00:00").getDay(), testTime:c.testTime||"08:00"}; }
+// the form shows the unsent picks over the saved ones; the in-app test day (testDueDay, testNextIn) reads the saved ones
+function calDefaults(p){ const d=calSavedPicks(p), x=calDraft&&calDraft.id===p.id?calDraft:{};
+  return {daily:x.daily||d.daily, testDay:x.testDay!=null&&!Number.isNaN(x.testDay)?x.testDay:d.testDay, testTime:x.testTime||d.testTime, email:x.email||""}; }
 function calNotes(p){ const url="https://"+NEW_HOST+"/"; const sam=p.support==="sam"&&!p.supportEnded;
   const ov=(!p.program.skip&&(p.program.ov||"").trim()) ? (hasWorkout(p)==="no"
       ? "Your Overload Exercise: 2-3 times a week, by the guidelines in the app."
@@ -1110,8 +1126,9 @@ function calPanel(p){ const d=calDefaults(p); const days=[...Array(7)].map((_,i)
     <label class="f" for="cal-daily">Daily routine reminder<input type="time" id="cal-daily" value="${esc(d.daily)}"></label>
     <div class="row" style="align-items:flex-end"><label class="f" for="cal-testday" style="flex:1 1 9em;min-width:0">Weekly test day<select id="cal-testday">${days.map((x,i)=>`<option value="${i}" ${Number(d.testDay)===i?"selected":""}>${esc(x.toLocaleDateString(undefined,{weekday:"long"}))}</option>`).join("")}</select></label>
     <label class="f" for="cal-testtime" style="flex:1 1 9em;min-width:0">Test time<input type="time" id="cal-testtime" value="${esc(d.testTime)}"></label></div>
+    <p class="small" id="cal-daynote" aria-live="polite" ${calDayNote(p)?"":"hidden"}>${esc(calDayNote(p))}</p>
     <p class="fine">Test at about the same time each week, before you warm up. The 2-week ${p.support==="sam"&&!p.supportEnded?"check-in":"review"} reminder uses your daily time.</p>
-    <label class="f" for="cal-email">Your email<input type="email" id="cal-email" autocomplete="email" inputmode="email" spellcheck="false"></label>
+    <label class="f" for="cal-email">Your email<input type="email" id="cal-email" autocomplete="email" inputmode="email" spellcheck="false" value="${esc(d.email)}"></label>
     <p class="fine">We’ll email you your three reminders. Each email has a Yes (or Add to calendar) button; tap it and that reminder goes into your calendar, repeating. These aren’t meetings or invitations to anything. It’s just how calendars accept repeating reminders by email. Your email is only used for these reminders, and it’s removed when they end.</p>
     <button class="btn" data-act="cal-send" ${calSending?"disabled":""}>${calSending?"Sending…":"Send my reminders"}</button>
     <p class="fine">The reminders repeat for ${CAL_WEEKS} weeks, until ${esc(fmtDate(plan.until))}. They say “open the app for today’s movements” instead of naming them, so they stay right when your plan changes.</p>
@@ -1273,10 +1290,10 @@ function carriedHint(what){ const c=logDraft&&logEdit==null&&!testAsk?logDraft.c
 // the first open of each later day until that week's test is logged or the person taps "Not now". A test logged in the
 // 5 days before the due day, or after it, counts for that week (the app's 5-day rule), so a recent test means no card.
 function testStart(p){ const r=(p.reentries||[]).slice(-1)[0], s=p.trackStart||p.created; return r&&r.date&&(!s||r.date>s)?r.date:s; }
-function testDueDay(p){ const s=testStart(p); if(!s) return null; const wd=Number(calDefaults(p).testDay); let d=today();
+function testDueDay(p){ const s=testStart(p); if(!s) return null; const wd=Number(calSavedPicks(p).testDay); let d=today();
   for(let i=0;i<7&&new Date(d+"T12:00:00").getDay()!==wd;i++) d=addDays(d,-1);
   return daysBetween(s,d)>=TEST_GAP ? d : null; }
-function testNextIn(p){ const s=testStart(p)||today(), wd=Number(calDefaults(p).testDay), t=today(); let d=addDays(t,1);
+function testNextIn(p){ const s=testStart(p)||today(), wd=Number(calSavedPicks(p).testDay), t=today(); let d=addDays(t,1);
   for(let i=0;i<14;i++){ if(new Date(d+"T12:00:00").getDay()===wd&&daysBetween(s,d)>=TEST_GAP) break; d=addDays(d,1); } return daysBetween(t,d); }
 function testCardDue(p){ if(!p||!p.tracking||p.handoff||p.origin==="coach"||!(p.determine.move||"").trim()) return null;
   const due=testDueDay(p); if(!due) return null;
@@ -1549,12 +1566,13 @@ window.addEventListener("popstate", e=>{ const v=e.state&&e.state.view; if(!v) r
 
 /* ---------- Events ---------- */
 document.addEventListener("input", e=>{
-  const el=e.target; if(!el.dataset.bind) return; const p=P(); if(!p) return;
+  const el=e.target; if(el.id&&CAL_FIELDS[el.id]){ calNote(el); return; } if(!el.dataset.bind) return; const p=P(); if(!p) return;
   setPath(p, el.dataset.bind, el.value); if(el.dataset.bind==="region"&&p.fromSite&&p.fromSite.open&&p.fromSite.open.where){ siteSeen(p,"where"); save(); const y=window.scrollY; render(); window.scrollTo(0,y); return; } save();
   if(["region","person","last"].includes(el.dataset.bind)){ const w=document.querySelector(".top .who"); if(w) w.textContent = p.origin==="coach" ? `Plan for ${planCode(p)||"client"}` : planCode(p); }
   if(view==="checkin"){ const s=document.getElementById("sum"); if(s) s.textContent=checkinText(p); }
   const sub=el.closest(".sub"); if(sub&&sub.dataset.req){ sub.dataset.done = sub.dataset.req.split(",").every(x=>String(getPath(p,x)??"").trim()) ? "1" : ""; }
 });
+document.addEventListener("change", e=>{ const el=e.target; if(el.id&&CAL_FIELDS[el.id]) calNote(el); });   // iOS pickers report on change
 document.addEventListener("click", async e=>{
   const a=e.target.closest("[data-act]"); if(!a) return; const act=a.dataset.act, v=a.dataset.v; const p=P();
   switch(act){
@@ -1585,7 +1603,8 @@ document.addEventListener("click", async e=>{
     case "cal-open": calForm=true; { const y=window.scrollY; render(); window.scrollTo(0,y); } break;
     case "cal-close": calForm=false; { const y=window.scrollY; render(); window.scrollTo(0,y); } break;
     case "cal-no": p.calNo=true; save(); toast("You can add them anytime from More"); { const y=window.scrollY; render(); window.scrollTo(0,y); } break;
-    case "cal-send": { if(calSending) break; const em=(document.getElementById("cal-email")||{}).value||""; const o=calRead(p);
+    case "cal-send": { if(calSending) break; ["cal-daily","cal-testday","cal-testtime","cal-email"].forEach(id=>{ const el=document.getElementById(id); if(el) calNote(el); });
+      const em=(document.getElementById("cal-email")||{}).value||""; const o=calRead(p); const pid=p.id;
       if(!/^[^\s@<>"',;]+@[^\s@<>"',;]+\.[a-z]{2,}$/i.test(em.trim())){ toast("Check your email address"); break; }
       if(!CAL_MAIL_URL){ toast("Email reminders aren’t switched on yet"); break; }
       if(!navigator.onLine){ toast("You’re offline. Try again when you’re connected."); break; }
@@ -1596,7 +1615,7 @@ document.addEventListener("click", async e=>{
       calSending=true; { const y=window.scrollY; render(); window.scrollTo(0,y); }
       let r=null; try{ const res=await fetch(CAL_MAIL_URL,{method:"POST",body:JSON.stringify(body)}); r=await res.json(); }catch(x){ r=null; }
       calSending=false;
-      if(r&&r.ok){ calSaved(p,o,{until:r.until||plan.until}); calForm=false; render(); toast("Sent. Check your email (and spam folder) for "+(r.sent||3)+" reminders."); }
+      if(r&&r.ok){ calSaved(store.plans[pid]||p,o,{until:r.until||plan.until}); calDraft=null; calForm=false; { const y=window.scrollY; render(); window.scrollTo(0,y); } toast("Sent. Check your email (and spam folder) for "+(r.sent||3)+" reminders."); }
       else { { const y=window.scrollY; render(); window.scrollTo(0,y); } toast(r&&r.error==="email"?"Check your email address":"Couldn’t send just now. Try again in a minute."); }
       break; }
     case "skip": p.program.skip=a.checked; save(); break;
