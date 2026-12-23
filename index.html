@@ -597,7 +597,7 @@ function last7(p){ let a=0,b=0; const D=(p.logs&&p.logs.daily)||{}; for(let i=0;
 function weeklyCheck(p){ if(!p||!p.tracking||p.handoff||p.origin==="coach") return;
   if(!p.weekSent){ p.weekSent=today(); save(true); return; }
   if(daysBetween(p.weekSent,today())>=7){ p.weekSent=today(); save(true); logEvent(p,"Weekly summary"); } }
-function logCheckin(p){ if(!p||p.checkinLogged===today()) return; p.checkinLogged=today(); logEvent(p,"Check-in sent"); }
+function logCheckin(p,event){ if(!p||p.checkinLogged===today()) return; p.checkinLogged=today(); logEvent(p,event||"Check-in sent"); }
 // Supported clients' check-ins: a copy goes to the "ADAPT - Check-ins" sheet for Sam's client dashboard, once a day at most,
 // queued offline like flags, live site only. Email and messages stay the way they reach Sam.
 const CLIENT_SCRIPT = "https://script.google.com/macros/s/AKfycbwW4eqgjC-xO8oE_cFK9gTZre96kB6aFVO2ZYZUAq0l4uuW3PGfEaGkNCP70vSxvgTSKw/exec";
@@ -1151,7 +1151,7 @@ function checkinCard(p){ const d=checkinDue(p); if(!d) return ""; const sam=p.su
   if(f) return `<div class="msg info"><b>Time for your final check-in</b><p class="small">Your support with Sam runs through ${esc(fmtDate(f.last))}. Send him your final check-in now, so he can reply and go over it with you before then.</p><button class="btn small" data-act="go" data-v="checkin">Send my final check-in to Sam</button></div>`;
   return sam
    ? `<div class="msg info"><b>Time for your check-in</b><p class="small">It’s been ${p.checkinLogged?"2 weeks since your last check-in":"2 weeks since you started"}. Send Sam your progress so he can look it over and adjust your plan if needed.</p><button class="btn small" data-act="go" data-v="checkin">Send a check-in to Sam</button></div>`
-   : `<div class="msg info"><b>Time for your 2-week review</b><p class="small">Look back at the last 2 weeks: how often you did your movements, and what your tests say.</p><button class="btn small" data-act="go" data-v="checkin">Review my progress</button></div>`; }
+   : `<div class="msg info"><b>Time for your 2-week review</b><p class="small">Look back at the last 2 weeks: how often you did your movements, and what your tests say. Tap Review my progress, then Done reviewing when you’re finished.</p><button class="btn small" data-act="go" data-v="checkin">Review my progress</button></div>`; }
 function dashboard(p){
   const t=today(); const sd=selDay||t; const day=p.logs.daily[sd]||{};
   // In the first 14 days the grid starts on day 1 and fills forward, instead of showing days before the plan
@@ -1388,12 +1388,21 @@ V.testlog = () => { const p=P(); return `<div class="stack"><button class="btn p
   <div class="card"><h2>Weekly Testing Movement: all tests</h2><p class="small">${esc(p.determine.move||"")}</p>${recentTrends(p.logs.tests)}${testChart(p)}${testTable(p,false,"all")}</div></div>`; };
 V.ovlog = () => { const p=P(); return `<div class="stack"><button class="btn plain small" data-act="hist-back">Back</button>
   <div class="card"><h2>Overload Exercise: all sessions</h2><p class="small">${esc(p.program.ov||"")}</p>${recentTrends(p.logs.overload)}${ovTable(p,false,"all")}</div></div>`; };
+// Self-guided plans: a way to finish the 2-week review without sending it to anyone (Sam, December 23, 2026).
+// Restarts the 14 days like Share or Copy; Sam's supported clients keep the send-to-Sam check-in instead.
+// Only while tracking and before the 10/10 hand-off, when 2-week reviews come up at all.
+const canReviewDone = p => !!p && p.tracking && !p.handoff && p.origin!=="coach" && p.support!=="sam";
+function reviewDone(p){ if(!canReviewDone(p)) return "";
+  if(p.checkinLogged===today()) return `<p class="small"><b>Review done.</b> Your next 2-week review is on ${esc(fmtDate(addDays(today(),14)))}.</p>`;
+  const due=addDays(p.checkinLogged||p.trackStart||p.created,14);
+  return `<button class="btn" data-act="review-done">Done reviewing</button><p class="fine">${checkinDue(p)?"Marks this review done and starts your next 2 weeks.":`This review is due ${esc(fmtDate(due))}. Tapping now marks it done today and starts your next 2 weeks from today.`} Nothing is sent.</p>`; }
 V.checkin = () => { const p=P(); const s=checkinText(p); const sam=p.support==="sam";
   if(!sam){ // Solo: a self-review page with optional sharing, and the route to ADAPT's coaching (Sam, October 27, 2026)
     return `<div class="stack">
   <div class="card flat"><span class="eyebrow">Check-in</span><h1>Your progress</h1><p class="muted">A quick review of where you are. This summary stays on this device unless you share it.</p></div>
   <div class="card">${field("Notes","note","How it's going, what's improved, what's been hard, anything to change.",{area:true})}
-  <div class="code" id="sum" style="white-space:pre-wrap;max-height:none">${esc(s)}</div></div>
+  <div class="code" id="sum" style="white-space:pre-wrap;max-height:none">${esc(s)}</div>
+  ${reviewDone(p)}</div>
   <div class="card"><h2>Share it (optional)</h2><p class="small">Send it to a coach, physio, or training partner. The message is a short summary; the link opens your full plan and tracking in a read-only view.</p>
   <div class="row"><button class="btn" data-act="share">Share</button><button class="btn plain" data-act="copy-sum">Copy message</button><button class="btn plain" data-act="copy-link">Copy link with full data</button></div></div>
   <div class="msg info"><p class="small">${UPGRADE_LINK?`Want personalized guidance? You can get it from our ADAPT team: <a href="${esc(UPGRADE_LINK)}" target="_blank" rel="noopener">${esc(UPGRADE_TEXT)}</a>`:`Want personalized guidance? ADAPT has a direct-support coaching option. Email Sam at ${emailLink()} to ask about details and pricing.`}</p>${UPGRADE_LINK?"":`<button class="btn plain small" data-act="email-sam">Email Sam with this summary</button>`}</div>
@@ -1690,6 +1699,7 @@ document.addEventListener("click", async e=>{
       const link=baseURL()+"#c="+await pack(data,true); saveCheckin(p, link);
       location.href=`mailto:${SAM_EMAIL}?subject=${encodeURIComponent(checkinSubject(p))}&body=${encodeURIComponent(checkinText(p)+"\n\nFull data (opens in the ADAPT app): "+link)}`;
       break; }
+    case "review-done": { if(!canReviewDone(p)) break; logCheckin(p,"Review done"); go("home"); toast("Review done. Your next one is on "+fmtDate(addDays(today(),14))+"."); break; }
     case "share": case "copy-sum": case "copy-link": {
       logCheckin(p);
       const text=checkinText(p); const data=JSON.parse(JSON.stringify(p)); delete data._draft; data._sent=today();
