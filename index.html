@@ -375,6 +375,9 @@ async function unpack(code){
   else if(kind!=="j") throw new Error("not a code");
   return fattenPlan(JSON.parse(new TextDecoder().decode(bytes)));
 }
+// Backups used to start with "ADAPTBACKUP:". One came back from an iPhone in lowercase (likely read as a web address), so new backups carry no label
+// (every earlier version can still read them) and Restore takes the old label in any case, plus stray spaces and line breaks.
+const cleanBackup = t => t.replace(/[\s\u200B-\u200D\u2060\uFEFF]+/g,"").replace(/^ADAPTBACKUP:/i,"");
 const baseURL = () => location.href.split("#")[0];
 
 /* ---------- Helpers ---------- */
@@ -1738,8 +1741,8 @@ document.addEventListener("click", async e=>{
     case "coach-save": { store.clients[coachData.id]={received:today(), data:coachData}; save(true); toast("Kept on this device"); break; }
     case "coach-close": coachData=null; clearHash(); go(store.activeId?"more":"welcome"); break;
     case "view-client": coachData=store.clients[v].data; go("coach"); break;
-    case "export": { const txt="ADAPTBACKUP:"+await pack(store); if(!await copy(txt)) showFallback(txt); break; }
-    case "restore": { try{ const raw=document.getElementById("restore-code").value.trim().replace(/^ADAPTBACKUP:/,""); const s=await unpack(raw); Object.assign(store.plans, s.plans||{}); Object.assign(store.clients, s.clients||{}); if(!store.activeId) store.activeId=s.activeId||Object.keys(store.plans)[0]||null; save(true); toast("Backup restored"); go("more"); }catch(err){ toast("That backup couldn't be read"); } break; }
+    case "export": { const txt=await pack(store); if(!await copy(txt)) showFallback(txt); break; }
+    case "restore": { try{ const s=await unpack(cleanBackup(document.getElementById("restore-code").value)); if(!s||!s.plans) throw new Error("bad"); Object.assign(store.plans, s.plans); Object.assign(store.clients, s.clients||{}); if(!store.activeId) store.activeId=s.activeId||Object.keys(store.plans)[0]||null; save(true); toast("Backup restored"); go("more"); }catch(err){ toast("That backup couldn't be read"); } break; }
     case "del-plan": { if(armed==="del"){ delete store.plans[store.activeId]; store.activeId=Object.keys(store.plans)[0]||null; armed=null; save(true); go(store.activeId?"more":"welcome"); } else { armed="del"; render(); } break; }
   }
 });
